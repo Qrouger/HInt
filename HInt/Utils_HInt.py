@@ -1267,7 +1267,6 @@ def manager (jobs_pending, HInt_object, CPU, multi_scoring, send_to_database, In
     jobs_running = {gpu: [] for gpu in GPU}  # {gpu_id: {job_str: process}}
 
     scoring_pool = ThreadPoolExecutor(max_workers=1) #scoring in background, one at a time
-    scoring_futures = []
 
     while jobs_pending or any(jobs_running.values()) :
 
@@ -1280,7 +1279,7 @@ def manager (jobs_pending, HInt_object, CPU, multi_scoring, send_to_database, In
                     p.close()
                     jobs_running[gpu_id].pop(i)
 
-                    scoring_futures.append(scoring_pool.submit(Score_interaction, HInt_object, Informations_dict, CPU, interaction_type, send_to_database, job, multi_scoring, ""))
+                    scoring_pool.submit(Score_interaction, HInt_object, Informations_dict, CPU, interaction_type, send_to_database, job, multi_scoring, "")
 
                     break
 
