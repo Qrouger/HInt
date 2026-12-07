@@ -465,7 +465,7 @@ class File_proteins() :
                     new_fasta += ">" + scrap_name + "\n"
                     list_new_prot_name.append(scrap_name)
                 else :
-                    new_fasta += line.replace("*", "")
+                    new_fasta += line.replace("*", "").replace("-","")
         with open(path_txt,"w") as w_file :
             w_file.write(new_fasta)
         with open(path_txt,"r") as in_file :
