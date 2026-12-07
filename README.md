@@ -87,6 +87,7 @@ Region of a bait :
 ```
 Interact_with : UniprotID1(20-200)
 ```
+The signal peptide length must be subtracted from the position of the selected region.  <br>
 
 Multiple baits : # The first protein must correspond to the primary bait. For now, you can specify a maximum of three different baits
 ```
