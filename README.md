@@ -7,9 +7,10 @@ HInt accelerates AlphaFold by optimizing computations and parallelizing structur
 ## 1.1. HInt
 Conda or Mamba must be installed on your system and must not be activated before running the installation.
 ```bash
-wget https://raw.githubusercontent.com/Qrouger/HInt/main/Install_HInt.sh
-bash Install_HInt.sh
+wget https://raw.githubusercontent.com/Qrouger/HInt/HInt-slurm/Install_HInt.sh
+CONDA_DIR=<directory of the conda environments> bash Install_HInt.sh
 ```
+`CONDA_DIR` receives the conda environments and caches (`$CONDA_DIR/envs`, `$CONDA_DIR/pkgs`, pip cache). On a cluster, put it on a large file system (e.g. `$WORK` on Jean Zay), not in a small `$HOME`.
 
 ## 1.2. DeepLoc2 (Eukaryote)
 
@@ -28,27 +29,33 @@ pip install triton==3.1.0 nvidia-cudnn-cu12==9.26.0.51
 Download the SignalP5 package from: [https://services.healthtech.dtu.dk/services/SignalP-5.0/9-Downloads.php](https://services.healthtech.dtu.dk/cgi-bin/sw_request?software=signalp&version=5.0&packageversion=5.0b&platform=Linux)<br>
 
 ```bash
+conda activate HInt
 tar -xvzf signalp-5.0b.Linux.tar.gz
-cd signalp-5.0b/
+SIGNALP_DIR=$(pwd)/signalp-5.0b
 
 cat > $CONDA_PREFIX/bin/signalp <<EOF
 #!/bin/bash
-export LD_LIBRARY_PATH=$WORK/signalp-5.0b/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
-exec -a signalp $WORK/signalp-5.0b/bin/signalp "\$@"
+export LD_LIBRARY_PATH=$SIGNALP_DIR/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
+exec -a signalp $SIGNALP_DIR/bin/signalp "\$@"
 EOF
 
 chmod +x $CONDA_PREFIX/bin/signalp
+signalp -version
 ```
+The `signalp` launcher of the HInt environment runs SignalP with its libraries, no root access is needed. Keep the `signalp-5.0b` directory.
 
 ## 1.4. CCP4
 
 Download the ccp4 package from: https://www.ccp4.ac.uk/download/#os=linux
 
+Take the complete Linux package (`ccp4-9.0.0xx-...-linux64.tar.gz`), not the graphical setup manager.
+
 ```bash
-tar xvzf ccp4-9-setup.tar.gz
+tar -xzf ccp4-9*linux64*.tar.gz
 cd ccp4-9
 ./BINARY.setup
 ```
+Then set `Path_ccp4` in HInt.txt to this `ccp4-9` directory (HInt uses `pisa` and `sc` through `bin/ccp4.setup-sh`).
 <br>
 
 # 2. Download databases (~1.5 TB)
@@ -56,7 +63,7 @@ For optimal performance, store MMseqs2 database and MSAs on SSD storage rather t
 
 ```bash
 conda activate HInt
-wget https://raw.githubusercontent.com/Qrouger/HInt/main/setup_databases.sh
+wget https://raw.githubusercontent.com/Qrouger/HInt/HInt-slurm/setup_databases.sh
 chmod +x setup_databases.sh 
 GPU=1 ./setup_databases.sh <DB_DIR>
 ```
@@ -113,6 +120,20 @@ HInt currently does not support multiple regions for bait proteins.
 
 - **Organism** : Organism of interest for SignalP5 and DeepLoc (arch, gram+, gram-, euk or None). Enables signal peptide prediction and cleavage. <br>
 
+- **Custom_interactions** : File of the interactions to model, instead of a screen against baits (it must not be used with Interact_with). One interaction per line, proteins separated by `;` (no comma). The DeepLoc, signal peptide and length filters are disabled.
+
+<details>
+<summary>Custom interactions file example</summary>
+
+```
+P18004;P15069
+P15069(20-200);P33790
+P33790:2
+P18004;P15069;P33790
+```
+`PROT(20-200)` models a region, `PROT:2` a homo-dimer. Each interaction gets an iQ_score (two proteins) or hiQ_score.
+</details>
+
 <br>
 
 >[!TIP]
@@ -126,14 +147,11 @@ HInt currently does not support multiple regions for bait proteins.
 
 - **Path_ccp4** : Path of CCP4 package (string). Default set on /opt/xtal/ccp4-9.
 
->[!NOTE]
->This path is not mandatory. If not set also MMseqs2-GPU will not be used.
-
 - **Path_Uniprot_ID** : Path to the protein sequence file (string).
 
 - **Path_Pickle_Feature** : Path where MSA and pkl files will be saved (string).
 
-- **Path_Structures** : Directory where the models are saved (string, optional). The `result_*` directories of the screen directory become links to `Path_Structures/result_*`. By default the models are saved in the screen directory. Environment variables can be used, e.g. `$SCRATCH/HInt_models`.
+- **Path_Structures** : Directory where the models are saved (string, optional, `HInt-slurm` only). The `result_*` directories of the screen directory become links to `Path_Structures/result_*`. By default the models are saved in the screen directory. Environment variables can be used, e.g. `$SCRATCH/HInt_models`.
 
 <br>
 
@@ -200,28 +218,34 @@ HInt --cpu <Integer> --gpu <Integer(s)> --multi_job_per_gpu <Boolean> --send_to_
 
 # Allows to sending interaction generated in a public database (https://qsproteome.org/). All PPI, only negative PPI or none. By default set on None.
   --send_to_database : All, Negative or None.
+
+# Score all models of each interaction and make a mean score. By default set on False.
+  --multi_scoring : Boolean
 ```
 </details>
 
 ## 4.1. Run HInt on an HPC cluster (Slurm)
 
-`HInt-slurm` splits the pipeline into Slurm jobs chained with dependencies. Run it on a login node, from the directory containing HInt.txt, with the HInt environment activated. The screen directory, the databases and `Path_Pickle_Feature` must be on a shared file system.
+`HInt-slurm` splits the pipeline into Slurm jobs. Run it on a login node, from the directory containing HInt.txt, with the HInt environment activated. The screen directory, the databases, `Path_Pickle_Feature` and `Path_Structures` must be on a file system shared by all the nodes.
 
 ```bash
-HInt-slurm submit --partition <partition> --account <account> --gpu_vram <GiB> --predict_tasks 20
+HInt-slurm submit --partition <partition> --account <account> --gpu_vram <GiB>
+HInt-slurm submit --cluster jean-zay --jz_project <project> --jz_gpu a100
 ```
 
-| Stage | Slurm job | Work |
+Only the missing steps are run: `HInt-slurm submit` checks the input proteins against `log_file/save_dict.pkl` and `Path_Pickle_Feature` (after the length, DeepLoc and signal peptide filters already known).
+
+| Stage | Where | Work |
 |---|---|---|
 | fetch | `HInt-slurm submit`, on the login node | UniProt sequences (the login node has internet access) |
-| prepare | 1 job (GPU only if `Organism` is set, for DeepLoc) | Sequences, DeepLoc, SignalP, filters, job list of the first round |
-| afdb | 1 job, only with `--offline_compute` | MSAs of the AlphaFold database, on the partition with internet access |
-| msa | 1 GPU job | MSAs (AlphaFold database + MMseqs2-GPU `colabfold_search` on all proteins at once) |
-| features | job array (CPU) | AlphaFold feature pkl files |
-| predict | job array (GPU), one per round | 3D models, packed on the GPUs of each task by predicted VRAM |
-| score | 1 CPU job per round | Scoring, job list of the next round, final results after the last round |
+| prepare | 1 job, GPU only if DeepLoc or SignalP have to run | DeepLoc, SignalP, filters, job list of the first round |
+| afdb | 1 job, only when MSAs are missing and compute nodes are offline | MSAs of the AlphaFold database |
+| msa | 1 GPU job, only when MSAs are missing | MSAs with MMseqs2-GPU (`colabfold_search`) on all proteins at once |
+| features | 1 job (local species database) or a job array | AlphaFold feature pkl files |
+| predict | job array per round, submitted once the job list of the round is known | 3D models, packed on the GPUs of each task by predicted VRAM |
+| score | 1 CPU job per round | Scoring, then submission of the next round, final results after the last round |
 
-A round is one bait of `Interact_with` (in the given order: the next bait is only modeled with the preys validated with the previous one, as with `HInt`) or the homo-oligomer modeling. The predict arrays of a round run in parallel on as many GPUs as the cluster gives.
+A round is one bait of `Interact_with` (in the given order: the next bait is only modeled with the preys validated with the previous one, as with `HInt`), the homo-oligomer modeling or the custom interactions. The predict and score jobs of a round are submitted by `prepare` (first round) or by the score job of the previous round, once the number of models is known: one task per 100 models (`--jobs_per_task`), the models spread equally, and 1 GPU per 25 models of a task up to 4 (`--gpus_per_task`): less than 25 models -> 1 GPU, less than 50 -> 2, less than 75 -> 3, otherwise 4. A round without model to compute only gets its score job.
 
 <details>
 <summary>HInt-slurm options </summary>
@@ -239,18 +263,22 @@ A round is one bait of `Interact_with` (in the given order: the next bait is onl
   --setup : shell line run in each job before HInt, repeatable, e.g. --setup "module load cuda/12.4"
   --conda_env : conda environment activated in each job (default: the current one), --no_conda to disable
   --max_parallel : maximum number of array tasks running at the same time
-  --dry_run : write the scripts in slurm_scripts/ without submitting them
+  --dry_run : write the scripts of the first jobs in slurm_scripts/ without submitting them
 
 # Work distribution
-  --features_tasks : array tasks for pkl files (default: 10)
-  --predict_tasks : maximum number of array tasks per modeling round (default: 50)
-  --jobs_per_task : models (PPI) per predict task, the tasks without job are cancelled (default: 100)
-  --gpus_per_task : GPUs per predict task (default: 1, Jean Zay: 4)
-  --<stage>_cpus, --<stage>_mem, --<stage>_time : resources of each stage (prepare, afdb, msa, features, predict, score)
+  --jobs_per_task : maximum models (PPI) per predict task, one task per jobs_per_task models (default: 100)
+  --gpus_per_task : GPUs of a full predict task, fewer for fewer models (default: 1, Jean Zay: 4)
+  --msa_gpus : GPUs of the msa job (default: 3)
+  --features_tasks : array tasks for pkl files (default: 10, one job when Path_Database contains uniref30_2302_species.sqlite)
+  --<stage>_cpus, --<stage>_mem, --<stage>_time, --<stage>_partition : resources of each stage (prepare, afdb, msa, features, predict, score)
   --start_at, --start_round : resume a run from a stage (fetch, prepare, afdb, msa, features, predict) and a round
 
+# Jean Zay setup job
+  --split_setup : submit prepare, afdb, msa and features as separate jobs instead of the setup job
+  --setup_partition, --setup_cpus, --setup_time : setup job (default: prepost, 16 CPUs, 4h)
+
 # HInt
-  --gpu_vram : VRAM (GiB) of the GPUs used for modeling. Recommended: the job lists are built before the predict jobs start
+  --gpu_vram : VRAM (GiB) of the GPUs used for modeling (job lists and packing, needed when prepare runs without GPU)
   --multi_job_per_gpu, --multi_scoring, --send_to_database : same as HInt
   --max_retries : retries of a crashed AlphaFold job (default: 1)
   --no_afdb : do not download MSAs from the AlphaFold database
@@ -264,11 +292,11 @@ HInt-slurm status                            # progress of each stage and round
 scancel $(cat log_file/slurm/job_ids.txt)    # cancel the pipeline
 ```
 
-Logs of each job are written in `log_file/slurm/` (Slurm outputs, one log per stage/task, AlphaFold logs per round, `round_<N>/failed_jobs.txt`). The results are the same files as with `HInt`. Every stage skips the work already done, so a run can be submitted again after a timeout or a crash.
+All the jobs write in `log_file/HInt.log`, each line tagged with its job (e.g. `[predict_round_0_task_3]`), with the AlphaFold outputs. The log is reset by each `HInt-slurm submit` and by the first job of the run. The Slurm outputs, the job ids and `round_<N>/failed_jobs.txt` are in `log_file/slurm/`. The results are the same files as with `HInt`. Every stage skips the work already done, so a run can be submitted again after a timeout or a crash: if a predict task did not finish, the score job stops and prints the command to resume (`--start_at predict --start_round <N>`).
 
 ### Compute nodes without internet access
 
-Use `--offline_compute --internet_partition <partition>`: the MSAs of the AlphaFold database (`afdb` stage), the pkl files (AF2 template search uses the ColabFold server) and the scoring (`--send_to_database`) run on that partition. Create the `pi_score` conda environment on the login node (`HInt-slurm submit` warns if it is missing). Build the local species database (`uniref30_2302_species.sqlite`, done by `setup_databases.sh`) so the pkl files do not query UniProt to pair MSAs. Each features task uses its own species cache (`Path_Pickle_Feature/uniprot_species_cache_task_<N>.sqlite`), SQLite cannot be shared between nodes on a network file system.
+Use `--offline_compute --internet_partition <partition>`: the AlphaFold database MSAs (`afdb`), the pkl files without local species database and the scoring (`--send_to_database`) run on that partition, the UniProt sequences are downloaded on the login node. Create the `pi_score` conda environment on the login node (`HInt-slurm submit` warns if it is missing), and download the DeepLoc models there (`TORCH_HOME`, `HF_HOME`). Build the local species database (`uniref30_2302_species.sqlite`, done by `setup_databases.sh`): the pkl files then do not query UniProt to pair MSAs and run in one job.
 
 ### IDRIS Jean Zay
 
@@ -277,15 +305,17 @@ HInt-slurm submit --cluster jean-zay --jz_project <project> --jz_gpu a100
 ```
 
 The `jean-zay` profile applies the IDRIS rules:
-- GPU jobs (DeepLoc, MSA, modeling): `--constraint=a100|h100|v100-32g`, `--account=<project>@<gpu>`, `--gres=gpu:N`, the CPUs matching the GPU share of the node (8 per A100, 24 per H100, 10 per V100), `--hint=nomultithread`, no `--mem` (memory is proportional to the CPUs), QoS `qos_gpu_<gpu>` (20h).
-- Compute nodes have no internet access: the UniProt sequences are downloaded by `HInt-slurm submit` on the login node, the AlphaFold database MSAs on the `archive` partition, pkl files and scoring on the `prepost` partition (internet access, hours not deducted, 20h max) with `--account=<project>@cpu` (change it with `--jz_internet_account`).
-- `--gpu_vram` is set to 80 (A100/H100) or 32 (V100).
+- GPU jobs: `--constraint=a100|h100|v100-32g`, `--account=<project>@<gpu>`, `--gres=gpu:N`, 4 CPUs per GPU (48 CPUs for the msa job, MMseqs2 needs CPUs and memory), `--hint=nomultithread`, no `--mem` (memory is proportional to the CPUs), QoS `qos_gpu_<gpu>-t3` (20h) or `-t4` above 20h, `module load arch/a100` or `arch/h100`.
+- Compute nodes have no internet access: the UniProt sequences are downloaded by `HInt-slurm submit` on the login node, the AlphaFold database MSAs and the scoring run on the `archive` partition (at most 10 CPUs), the other CPU steps on `prepost` (hours not deducted, 20h max), with `--account=<project>@cpu` (change it with `--jz_internet_account`).
+- `prepare`, `afdb` and `features` run in one `setup` job on `prepost` (16 CPUs, 4h), which uses the GPU of the prepost node for DeepLoc. When MSAs are still missing after prepare and afdb, it submits the msa job on the GPU nodes (followed by features in the same job with the local species database) and the first round after it. `--split_setup` submits all the steps as separate jobs.
+- With `--jz_gpu v100`, no msa job is submitted: MMseqs2-GPU does not run on V100, the missing MSAs are computed by the ColabFold MMseqs2 server (no GPU) in the features step on prepost. AlphaFold3 runs on V100 with the XLA attention.
+- `TORCH_HOME` and `HF_HOME` are set to `$WORK/.cache/torch` and `$WORK/.cache/huggingface`: download the DeepLoc model there on a login node.
+- `--gpu_vram` is set to 80 (A100/H100) or 32 (V100). Predict tasks: 5h (`--predict_time`).
 
 Recommendations:
-- Install the conda environments in `$WORK`, not in `$HOME` (3 GB quota): `conda config --add envs_dirs $WORK/conda/envs` and `conda config --add pkgs_dirs $WORK/conda/pkgs` before running `Install_HInt.sh` on a login node (internet access through the proxy).
+- Install the conda environments in `$WORK`, not in `$HOME` (3 GB quota): `CONDA_DIR=$WORK/conda bash Install_HInt.sh` on a login node (internet access through the proxy). Run `build_data` (AlphaFold3) and `setup_databases.sh` in a prepost job: they need more memory than the login nodes allow.
 - Put the screen directory, the databases and `Path_Pickle_Feature` in `$WORK` (quota of 5 TB and 500k inodes per project, check with `idr_quota_project`). `$SCRATCH` is purged after 30 days without access and `$STORE` is not reachable from compute nodes.
-- Each predict task models up to 100 PPI (`--jobs_per_task`) on 4 GPUs (`--gpus_per_task`) in 5h (`--predict_time`). Keep `--predict_time` at 20h or less and lower `--jobs_per_task` instead. If a predict task reaches its time limit, the scoring stops the pipeline and prints the command to resume it (models already done are skipped).
-- Check the current limits on the IDRIS documentation (http://www.idris.fr/jean-zay/), they change with the machine extensions.
+- Keep `--predict_time` at 20h or less and lower `--jobs_per_task` if the tasks reach it. Short time limits and small tasks start sooner on the GPU queues.
 
 <details>
 <summary>Initial folder structure </summary>
@@ -341,7 +371,9 @@ Final curated results after filtering steps.
 - **Name**: Protein identifier  
 - **Localization**: Predicted subcellular localization  
 - **Signal_peptide**: Signal peptide prediction (presence or not)  
-- **Score**: Final HInt interaction score  
+- **iQ_score_vs_\<bait\>**: HInt interaction score with each bait (one column per bait)  
+- **hiQ_score_\<n\>er**: Homo-oligomer score, with Homo-oligomer > 1  
+- With Custom_interactions: one line per interaction, with its **iQ_score/hiQ_score**  
 
 ---
 
