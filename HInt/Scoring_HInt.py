@@ -487,7 +487,10 @@ def Resume_file(file, Informations_dict) :
             informations.append(f"iQ_score_vs_{bait_name}")
             list_name_baits.append(bait_name)
             big_csv_lines = big_csv_lines.strip("\n") + f",iQ_score_vs_{bait_name}\n"
-        sorted_proteins = sorted(result_dict.items(),key=lambda x: (any(f"iQ_score_vs_{bait}" in x[1] for bait in list_name_baits), sum(x[1].get(f"iQ_score_vs_{bait}", 0.0) for bait in list_name_baits)),reverse=True) #sorted in function of key of all baits iQ_score and sum of iQ_score
+        TOO_LARGE = "Interaction too large for your GPU, possible prey"
+        sorted_proteins = sorted(
+            result_dict.items(),
+            key=lambda x: (any(f"iQ_score_vs_{bait}" in x[1] for bait in list_name_baits), x[1].get("Reason_for_filtering") == TOO_LARGE, sum(x[1].get(f"iQ_score_vs_{bait}", 0.0) for bait in list_name_baits), ),reverse=True,)
     if Informations_dict["Homo-oligomer"] != "1" :
         informations.append(f"hiQ_score_{nbr_homo}er")
         big_csv_lines = big_csv_lines.strip("\n") + f",hiQ_score_{nbr_homo}er\n"
