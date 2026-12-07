@@ -196,6 +196,8 @@ def main() :
         if region != "0-0" :
             region_start, region_end = map(int, region.split("-"))
             dict_length = HInt_object.get_length_prot()
+            if region_start < 1 or region_end > dict_length[prot] :
+                raise ValueError(f"Region {region} for protein {prot} is out of bounds (1-{dict_length[prot]}).")
             dict_length[prot] = region_end - region_start + 1
             HInt_object.set_length_prot(dict_length)
 
