@@ -436,36 +436,26 @@ class File_proteins() :
         time_dict = dict()
         save_prot = ""
         list_new_prot_name = list()
-        with open(path_txt,"r") as check_f : #clean ncbi file
-            new_fasta = str()
+        with open(path_txt, "r") as check_f : #clean ncbi file
+            new_fasta = ""
             for line in check_f :
-                if line[0] == ">" and "|" in line :
-                    scrap_name = line.split("|")[1]
-                    if scrap_name in list_new_prot_name :
-                        for i in range(1,100) :
-                            new_name = scrap_name + "_" + str(i)
-                            if new_name not in list_new_prot_name :
-                                scrap_name = new_name
-                                break
-                    new_fasta += ">" + scrap_name + "\n"
-                elif line[0] == ">" and  "[protein_id=" in line or "[locus_tag=" in line or "[gbkey=" in line : #clean ncbi file
-                    scrap_name = line.split(" ")[1].split("=")[1][0:len(line.split(" ")[1].split("=")[1])-1].replace("(","").replace(")","").replace("-","_")
-                    if scrap_name in list_new_prot_name :
-                        for i in range(1,100) :
-                            new_name = scrap_name + "_" + str(i)
-                            if new_name not in list_new_prot_name :
-                                scrap_name = new_name
-                                break
-                    new_fasta += ">" + scrap_name + "\n"
-                    list_new_prot_name.append(scrap_name)
-                elif line[0] == ">" and " " in line :
-                    scrap_name = line.split(" ")[0][1:].replace("(","").replace(")","").replace("-","_")
-                    if "|" in scrap_name :
-                        scrap_name = scrap_name.split("|")[1]
-                    new_fasta += ">" + scrap_name + "\n"
-                    list_new_prot_name.append(scrap_name)
+                if not line.startswith(">") :
+                    new_fasta += line.replace("*", "").replace("-", "")
+                    continue
+                if "[protein_id=" in line :
+                    name = line.split("[protein_id=")[1].split("]")[0]
+                elif "|" in line :
+                    name = line.split("|")[1].split(" ")[0]
+                elif "[locus_tag=" in line :
+                    name = line.split("[locus_tag=")[1].split("]")[0].replace("(", "").replace(")", "").replace("-", "_")
                 else :
-                    new_fasta += line.replace("*", "").replace("-","")
+                    name = line[1:].split()[0].replace("(", "").replace(")", "").replace("-", "_")
+                new_name, i = name, 1
+                while new_name in list_new_prot_name : # add _1, _2... if name already used
+                    new_name = f"{name}_{i}"
+                    i += 1
+                list_new_prot_name.append(new_name)
+                new_fasta += ">" + new_name + "\n"
         with open(path_txt,"w") as w_file :
             w_file.write(new_fasta)
         with open(path_txt,"r") as in_file :
