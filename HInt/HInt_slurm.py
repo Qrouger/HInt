@@ -32,6 +32,7 @@ import glob
 import math
 import shlex
 import pickle
+import re
 import shutil
 import logging
 import argparse
@@ -282,6 +283,23 @@ def submit_round (round_id, config, dependency=None, dry_run=False) :
         record_job_id(f"score_r{round_id}", score_id)
 
 
+def custom_proteins (Informations_dict, known_prots) :
+    """
+    Proteins of the custom interaction file (same parsing as HInt.py), None without custom interaction file.
+    MSAs and pkl files are only computed for them.
+    """
+    if Informations_dict["Custom_interactions"] == "" :
+        return None
+    known_prots = set(known_prots)
+    custom_prots = set()
+    with open(Informations_dict["Custom_interactions"], "r") as custom_file :
+        for line in custom_file :
+            for token in re.split(r"[\s,;:]+", line.strip()) :
+                if token in known_prots :
+                    custom_prots.add(token)
+    return custom_prots
+
+
 def write_need_pkl (state, config) :
     """
     List the proteins without pkl file (read by the features stage).
@@ -293,6 +311,9 @@ def write_need_pkl (state, config) :
     for bait in Informations_dict["Interact_with"] :
         if bait != "" and bait not in targets :
             targets.append(bait)
+    custom_prots = custom_proteins(Informations_dict, HInt_object.get_proteins())
+    if custom_prots is not None : # custom interactions : pkl files only for the custom proteins
+        targets = [prot for prot in targets if prot in custom_prots]
     need_pkl = [prot for prot in targets if not os.path.isfile(f"{Path_Pickle_Feature}/{prot}.pkl")]
     without_msa = [prot for prot in need_pkl if not os.path.isfile(f"{Path_Pickle_Feature}/{prot}.a3m")]
     if without_msa and config.get("msa_server", False) :
@@ -353,6 +374,9 @@ def missing_work (Informations_dict) :
     if Informations_dict["Signal_peptide"] != "None" :
         preys = [prot for prot in preys if prot not in saved_SP or saved_SP[prot] == Informations_dict["Signal_peptide"]]
     feature_proteins = baits + preys
+    custom_prots = custom_proteins(Informations_dict, proteins)
+    if custom_prots is not None : # custom interactions : MSAs and pkl files only for the custom proteins
+        feature_proteins = [prot for prot in feature_proteins if prot in custom_prots]
 
     run_deeploc = Informations_dict["Organism"] != "None" and Informations_dict["Custom_interactions"] == ""
     return {"fetch" : [prot for prot in proteins if not fasta_sequences.get(prot) and prot not in saved_sequences],
@@ -452,6 +476,10 @@ def stage_prepare (args, submit_first_round=True) :
     timings["Sequences"] = [len(HInt_object.get_proteins()), format_time(time.time() - start)]
 
     HInt_object.set_possible_prey([protein for protein in HInt_object.get_possible_prey() if protein not in Informations_dict["Interact_with"]])
+    custom_prots = custom_proteins(Informations_dict, HInt_object.get_proteins())
+    if custom_prots is not None : # Restrict MSA and pkl to the proteins of the custom interaction file
+        need_msa = [prot for prot in need_msa if prot in custom_prots]
+        need_pkl = [prot for prot in need_pkl if prot in custom_prots]
     if Informations_dict["Min_protein_length"] != "0" or Informations_dict["Max_protein_length"] != "" :
         need_msa, need_pkl, need_DeepLoc = filter_length(HInt_object, Informations_dict, need_msa, need_pkl, need_DeepLoc)
 
@@ -497,8 +525,6 @@ def stage_prepare (args, submit_first_round=True) :
         if region != "0-0" :
             region_start, region_end = map(int, region.split("-"))
             dict_length = HInt_object.get_length_prot()
-            if region_start < 1 or region_end > dict_length[prot] :
-                raise ValueError(f"Region {region} for protein {prot} is out of bounds (1-{dict_length[prot]}).")
             dict_length[prot] = region_end - region_start + 1
             HInt_object.set_length_prot(dict_length)
 
