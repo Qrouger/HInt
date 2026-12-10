@@ -757,6 +757,11 @@ class File_proteins() :
         sequences : dict
         """
         sequences = dict()
+        UNIPROT_ACCESSION = re.compile(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}")
+        # UniProt answers 400 for a whole batch if one accession is malformed : check them all before the requests
+        invalid = [acc for acc in accessions if not UNIPROT_ACCESSION.fullmatch(acc)]
+        if invalid :
+            raise Exception(f"{invalid} are not compliant UniprotIDs")
         for i in range(0, len(accessions), chunk_size) :
             chunk = accessions[i:i + chunk_size]
             url = "https://rest.uniprot.org/uniprotkb/accessions?format=fasta&accessions=" + ",".join(chunk)
