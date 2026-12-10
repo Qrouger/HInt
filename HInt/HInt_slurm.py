@@ -566,7 +566,7 @@ def stage_setup (args) :
         logger.warning(f"{len(missing_msa)} MSAs to compute. {MSA_SERVER_MESSAGE}")
     elif missing_msa :
         logger.info(f"{len(missing_msa)} MSAs to compute : msa job on the GPU nodes")
-        submit_round(0, config, submit_msa_jobs(config))
+        submit_round(0, config, submit_msa_jobs(config, len(missing_msa)))
         logger.info("Setup stage done, MSAs and pkl files computed by the msa job")
         return
     if not missing_msa :
@@ -582,10 +582,19 @@ def stage_setup (args) :
     logger.info("Setup stage done")
 
 
-def submit_msa_jobs (config) :
+def msa_gpu_count (n_msa, args) :
+    """
+    GPUs of the msa job : one GPU per msa_proteins_per_gpu MSAs to compute, at most msa_gpus
+    (MMseqs2-GPU fails with more than 3 GPUs, see create_feature).
+    """
+    return max(1, min(args.msa_gpus, math.ceil(n_msa / args.msa_proteins_per_gpu)))
+
+
+def submit_msa_jobs (config, n_msa) :
     """
     Submit the msa job on the GPU nodes (MMseqs2-GPU), followed by features in the same job with the local species
     database (the GPU nodes have no internet access), otherwise by a features job on the internet partition.
+    One GPU per msa_proteins_per_gpu MSAs to compute (n_msa).
 
     Returns :
     ----------
@@ -596,9 +605,11 @@ def submit_msa_jobs (config) :
     args.dry_run = False
     hint = "HInt-slurm"
     local_species = config.get("local_species", False)
-    script = sbatch_script(args, "msa", f"{hint} msa_features" if local_species else f"{hint} msa", stage_settings(args, "msa", args.msa_gpus, False))
+    gpus = msa_gpu_count(n_msa, args)
+    script = sbatch_script(args, "msa", f"{hint} msa_features" if local_species else f"{hint} msa", stage_settings(args, "msa", gpus, False))
     last = sbatch(args, script)
     record_job_id("msa", last)
+    logger.info(f"msa job {last} : {n_msa} MSAs on {gpus} GPU(s)")
     if not local_species : # species used to pair MSAs are fetched from UniProt
         script = sbatch_script(args, "features", f"{hint} features --task 0", stage_settings(args, "features", 0, True))
         last = sbatch(args, script, f"afterok:{last}")
@@ -913,7 +924,7 @@ DEFAULT_RESOURCES = {
     "fetch" : {"cpus" : 2, "mem" : "8G", "time" : "00:30:00"},
     "prepare" : {"cpus" : 2, "mem" : "32G", "time" : "01:00:00"},
     "afdb" : {"cpus" : 8, "mem" : "16G", "time" : "12:00:00"},
-    "msa" : {"cpus" : 48, "mem" : "128G", "time" : "24:00:00"},
+    "msa" : {"cpus" : 48, "mem" : "128G", "time" : "04:00:00"},
     "features" : {"cpus" : 16, "mem" : "64G", "time" : "12:00:00"},
     "predict" : {"cpus" : 8, "mem" : "64G", "time" : "48:00:00"},
     "score" : {"cpus" : 32, "mem" : "64G", "time" : "12:00:00"},
@@ -1205,7 +1216,7 @@ def stage_submit (args) :
             submit("afdb", "afdb", f"{hint} afdb", internet=True)
         # With the setup job, msa and features are submitted by the setup job, only if MSAs are still missing
         if need_msa and order <= STAGES.index("msa") and not single_setup and not msa_server : # GPU nodes : MMseqs2-GPU
-            submit("msa", "msa", f"{hint} msa", gpus=args.msa_gpus)
+            submit("msa", "msa", f"{hint} msa", gpus=msa_gpu_count(len(missing["msa"]), args))
         if need_features and order <= STAGES.index("features") and not single_setup :
             if local_species :
                 submit("features", "features", f"{hint} features --task 0")
@@ -1325,7 +1336,8 @@ def add_submit_arguments (parser) :
     work.add_argument("--features_tasks", help=f"Number of array tasks for pkl files (default: 10, one job with {LOCAL_SPECIES_FEATURES_CPUS} CPUs when Path_Database contains {LOCAL_SPECIES_DB})", type=int, default=10)
     work.add_argument("--jobs_per_task", help="Maximum models (PPI) per predict task, one task per jobs_per_task models (default: 100)", type=int, default=100)
     work.add_argument("--gpus_per_task", help="GPUs of a full predict task, fewer for fewer models: one GPU per jobs_per_task/gpus_per_task models (default: 1, Jean Zay: 4)", type=int, default=None)
-    work.add_argument("--msa_gpus", help="GPUs of the MSA job (default: 3)", type=int, default=3)
+    work.add_argument("--msa_gpus", help="Maximum GPUs of the MSA job, MMseqs2-GPU fails with more than 3 (default: 3)", type=int, default=3)
+    work.add_argument("--msa_proteins_per_gpu", help="MSAs per GPU of the MSA job: one GPU per msa_proteins_per_gpu MSAs to compute (default: 400)", type=int, default=400)
     work.add_argument("--split_setup", help="Jean Zay: submit prepare, afdb, msa and features as separate jobs instead of one setup job on prepost", action="store_true")
     work.add_argument("--setup_partition", help="Jean Zay: partition of the setup job (default: prepost)", default="prepost")
     work.add_argument("--setup_gpus", help="Jean Zay: GPUs of the setup job, when DeepLoc, SignalP or MSAs have to run (default: 1)", type=int, default=1)
