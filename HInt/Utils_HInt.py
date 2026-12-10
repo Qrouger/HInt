@@ -1516,11 +1516,11 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
         "sequences": sequences + ligands
         }
         file_name = file_name.replace(".txt", ".json")
-        with open(f"log_file/{file_name}", "w") as f:
+        with open(f"result_{interaction_type}/{file_name}", "w") as f:
             json.dump(af3_input, f, indent=2)
     try :
         if interaction_type != "Compounds" :
-            with open(f"log_file/{file_name}", "w") as f :
+            with open(f"result_{interaction_type}/{file_name}", "w") as f :
                 f.write(interaction_file)
 
         if AF_version == "2" :
@@ -1531,7 +1531,7 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
                 "--compress_result_pickles=True "
                 f"--output_path=./result_{interaction_type} "
                 f"--data_dir={Path_Database} "
-                f"--protein_lists=log_file/{file_name} "
+                f"--protein_lists=result_{interaction_type}/{file_name} "
                 f"--monomer_objects_dir={Path_Pickle_Feature} "
                 "--remove_keys_from_pickles=False "
             )
@@ -1540,7 +1540,7 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
                 "run_multimer_jobs.py --mode=custom "
                 f"--output_path=./result_{interaction_type} "
                 f"--data_dir={Path_Database} "
-                f"--protein_lists=log_file/{file_name} "
+                f"--protein_lists=result_{interaction_type}/{file_name} "
                 f"--monomer_objects_dir={Path_Pickle_Feature} "
                 "--fold_backend=alphafold3 "
                 "--use_ap_style=True "
@@ -1549,7 +1549,7 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
             if pre_ampere :
                 cmd += " --flash_attention_implementation=xla"
         if AF_version == "3" and interaction_type == "Compounds" :
-            cmd = (f"python ./alphafold3/run_alphafold.py --output_dir=./result_{interaction_type} --db_dir={Path_Database} --model_dir={Path_Database} --json_path=log_file/{file_name}")
+            cmd = (f"python ./alphafold3/run_alphafold.py --output_dir=./result_{interaction_type} --db_dir={Path_Database} --model_dir={Path_Database} --json_path=result_{interaction_type}/{file_name}")
             if pre_ampere :
                 cmd += " --flash_attention_implementation=xla"
         logger.info(f"[GPU {gpu_id}] Starting {interaction_file}")
@@ -1580,7 +1580,7 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
                 time.sleep(0.5)
 
         result_queue.put(("done", interaction_file, gpu_id, vram))
-        os.remove(f"log_file/{file_name}")
+        os.remove(f"result_{interaction_type}/{file_name}")
         logger.info(f"[GPU {gpu_id}] Finished {interaction_file}")
 
     except KeyboardInterrupt :
