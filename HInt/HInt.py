@@ -7,6 +7,7 @@ This script orchestrates the full HInt pipeline, from input parsing to final res
 """
 
 import sys
+import re
 import os
 import time
 import logging
@@ -140,6 +141,17 @@ def main() :
     # Remove bait proteins from the prey list
     HInt_object.set_possible_prey([protein for protein in HInt_object.get_possible_prey() if protein not in baits])
 
+    if Informations_dict["Custom_interactions"] != "" : # Restrict MSA and pkl to custom proteins if a custom interaction file is provided
+        known_prots = set(HInt_object.get_proteins())
+        custom_prots = set()
+        with open(Informations_dict["Custom_interactions"], "r") as custom_file : # so restrict MSA and pkl to custom prot
+            for line in custom_file :
+                for token in re.split(r"[\s,;:]+", line.strip()) :
+                    if token in known_prots :
+                        custom_prots.add(token)
+        need_msa = [prot for prot in need_msa if prot in custom_prots]
+        need_pkl = [prot for prot in need_pkl if prot in custom_prots]
+        
     # --------------------------------------------------------------
     # Length-based filtering (default: remove proteins shorter than 20 AA)
     # --------------------------------------------------------------
@@ -262,11 +274,11 @@ def main() :
     # Custom interactions modeling
     # --------------------------------------------------------------
 
-    if Informations_dict["Custom_interactions"] != '' :
+    if Informations_dict["Custom_interactions"] != '' : #no filter is apply for custom
         job_with_vram_length = Generate_scripts(HInt_object, Informations_dict, "custom", "")
         First_batch = Generate_first_batch(job_with_vram_length, GPU, multi_job_per_gpu, True)
         need_msa, need_pkl, first_need_pkl = First_need_sorted(First_batch, need_msa, need_pkl)
-        if first_need_pkl or need_msa : # generate MSA for all and pkl only for first batch
+        if first_need_pkl or need_msa : 
             need_pkl.extend(create_feature(HInt_object, Informations_dict, GPU, CPU, need_msa, first_need_pkl))
         logger.info("Generating MSA depth figures")
         HInt_object.Make_save_dict()
