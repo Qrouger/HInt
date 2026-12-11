@@ -46,6 +46,7 @@ SCRIPT_DIR = "slurm_scripts"
 STATE_FILE = f"{SLURM_DIR}/state.pkl"
 CONFIG_FILE = f"{SLURM_DIR}/config.json"
 NEED_PKL_FILE = f"{SLURM_DIR}/need_pkl.txt"
+MSA_SERVER_SMALL_MESSAGE = "MSAs computed by the ColabFold MMseqs2 server (CPU, internet access) in the features step instead of a GPU msa job"
 MSA_SERVER_MESSAGE = "V100 : MMseqs2-GPU does not run on V100, the missing MSAs are computed by the ColabFold MMseqs2 server (no GPU, internet access) in the features step on prepost"
 JOB_IDS_FILE = f"{SLURM_DIR}/job_ids.json"
 LOCAL_SPECIES_DB = "uniref30_2302_species.sqlite" # in Path_Database, see set_species_env
@@ -590,6 +591,9 @@ def stage_setup (args) :
     setup_logging("setup")
     if missing_msa and config.get("msa_server", False) :
         logger.warning(f"{len(missing_msa)} MSAs to compute. {MSA_SERVER_MESSAGE}")
+    elif missing_msa and len(missing_msa) < config.get("msa_server_below", 0) :
+        logger.info(f"{len(missing_msa)} MSAs to compute (less than {config['msa_server_below']}) : {MSA_SERVER_SMALL_MESSAGE}")
+        config["msa_server"] = True # read by write_need_pkl
     elif missing_msa :
         logger.info(f"{len(missing_msa)} MSAs to compute : msa job on the GPU nodes")
         submit_round(0, config, submit_msa_jobs(config, len(missing_msa)))
@@ -1142,7 +1146,8 @@ def stage_submit (args) :
         args.features_tasks = 1
         args.features_cpus = args.features_cpus or LOCAL_SPECIES_FEATURES_CPUS
     use_afdb = not args.no_afdb
-    msa_server = args.cluster == "jean-zay" and args.jz_gpu == "v100" # MMseqs2-GPU does not run on V100
+    v100 = args.cluster == "jean-zay" and args.jz_gpu == "v100" # MMseqs2-GPU does not run on V100
+    msa_server = v100
     if not args.dry_run :
         open(HINT_LOG, "w").close() # new log for each submission
         if args.start_at in ["fetch", "prepare"] : # new run from the beginning
@@ -1162,6 +1167,11 @@ def stage_submit (args) :
             missing = missing_work(Informations_dict)
     gpu_for_prepare = bool(missing["deeploc"] or missing["signalp"]) # prepare on CPU only when DeepLoc and SignalP are already done
     need_msa = bool(missing["msa"])
+    # Few MSAs to compute : ColabFold MMseqs2 server in the features step (CPU, internet access) instead of a GPU msa job.
+    # With the setup job, decided by the setup job after the AlphaFold database (MSAs found there are not computed)
+    small_msa = need_msa and len(missing["msa"]) < args.msa_server_below
+    if small_msa and not single_setup :
+        msa_server = True
     need_features = bool(missing["pkl"])
     if args.gpu_vram is None and not gpu_for_prepare :
         raise ValueError("--gpu_vram is needed : the prepare stage runs without GPU (DeepLoc and SignalP already done)")
@@ -1188,7 +1198,8 @@ def stage_submit (args) :
               "gpus_per_task" : args.gpus_per_task,
               "msa_stage" : need_msa,
               "single_setup" : single_setup and n_rounds > 0, # the setup job decides on the msa job
-              "msa_server" : msa_server, # V100 : MSAs by the ColabFold MMseqs2 server
+              "msa_server" : msa_server, # V100 or few MSAs : MSAs by the ColabFold MMseqs2 server
+              "msa_server_below" : args.msa_server_below,
               "local_species" : local_species,
               "features_stage" : need_features,
               "n_rounds" : n_rounds,
@@ -1245,7 +1256,7 @@ def stage_submit (args) :
             submit("msa", "msa", f"{hint} msa", gpus=msa_gpu_count(len(missing["msa"]), args))
         if need_features and order <= STAGES.index("features") and not single_setup :
             if local_species :
-                submit("features", "features", f"{hint} features --task 0")
+                submit("features", "features", f"{hint} features --task 0", internet=msa_server and need_msa) # ColabFold server needs internet
             else : # species used to pair MSAs are fetched from UniProt
                 submit("features", "features", f"{hint} features --task ${{SLURM_ARRAY_TASK_ID}}", internet=True, array=f"0-{args.features_tasks - 1}{throttle}")
             next_dependency = "afterany" # missing features are reported by the predict tasks
@@ -1264,7 +1275,9 @@ def stage_submit (args) :
                 json.dump(named_ids, f)
 
     if not args.dry_run :
-        if msa_server and need_msa :
+        if msa_server and need_msa and not v100 :
+            print(f"\n{len(missing['msa'])} MSAs to compute (less than {args.msa_server_below}) : {MSA_SERVER_SMALL_MESSAGE}")
+        elif v100 and need_msa :
             print(f"\nWARNING : {MSA_SERVER_MESSAGE}. Use --jz_gpu a100 or h100 to compute them with MMseqs2-GPU and the local database.")
         print(f"\nRounds : {n_rounds} | features tasks : {args.features_tasks}{' (local species database)' if local_species else ''} | predict : one task per {args.jobs_per_task} PPI, up to {args.gpus_per_task} GPUs per task, submitted once the job list of each round is known")
         if skipped :
@@ -1364,6 +1377,7 @@ def add_submit_arguments (parser) :
     work.add_argument("--gpus_per_task", help="GPUs of a full predict task, fewer for fewer models: one GPU per jobs_per_task/gpus_per_task models (default: 1, Jean Zay: 4)", type=int, default=None)
     work.add_argument("--msa_gpus", help="Maximum GPUs of the MSA job, MMseqs2-GPU fails with more than 3 (default: 3)", type=int, default=3)
     work.add_argument("--msa_proteins_per_gpu", help="MSAs per GPU of the MSA job: one GPU per msa_proteins_per_gpu MSAs to compute (default: 400)", type=int, default=400)
+    work.add_argument("--msa_server_below", help="Fewer MSAs to compute than this : computed by the ColabFold MMseqs2 server on CPU with internet access (features step) instead of a GPU msa job, 0 to always use the msa job (default: 100)", type=int, default=100)
     work.add_argument("--split_setup", help="Jean Zay: submit prepare, afdb, msa and features as separate jobs instead of one setup job on prepost", action="store_true")
     work.add_argument("--setup_partition", help="Jean Zay: partition of the setup job (default: prepost)", default="prepost")
     work.add_argument("--setup_gpus", help="Jean Zay: GPUs of the setup job, when DeepLoc, SignalP or MSAs have to run (default: 1)", type=int, default=1)
