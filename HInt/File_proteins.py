@@ -792,7 +792,7 @@ class File_proteins() :
                     acc = line.split("|")[1]
                     sequences[acc] = ""
                 elif acc :
-                    sequences[acc] += line.strip()
+                    sequences[acc] += line.strip().replace("U","X")
 
             time.sleep(1)
         return sequences
