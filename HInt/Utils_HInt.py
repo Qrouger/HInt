@@ -560,7 +560,7 @@ def create_feature (file, Informations_dict, GPU, CPU, need_msa, need_pkl, use_a
         futures_list = []
         with ThreadPoolExecutor(max_workers=max_workers_feature) as executor : #CPU parallelization
             for protein in need_msa :
-                msa_name = f"./log_file/{protein}_msa.fasta"
+                msa_name = f"{Path_Pickle_Feature}/{protein}_msa.fasta"
                 cmd = feature_cmd(msa_name, Path_Database, Path_Pickle_Feature, re_search_templates_mmseqs2)
                 futures_list.append(executor.submit(create_ind_feature, protein, msa_name, prot_no_SP, cmd))
     end = time.time()
@@ -576,7 +576,7 @@ def create_feature (file, Informations_dict, GPU, CPU, need_msa, need_pkl, use_a
 
         with ThreadPoolExecutor(max_workers=max_workers_feature) as executor : #CPU parallelization
             for protein in need_pkl :
-                pkl_file = f"./log_file/{protein}_pkl.fasta"
+                pkl_file = f"{Path_Pickle_Feature}/{protein}_pkl.fasta"
                 cmd2 = feature_cmd(pkl_file, Path_Database, Path_Pickle_Feature, re_search_templates_mmseqs2)
                 futures_list.append(executor.submit(create_ind_feature, protein, pkl_file, prot_no_SP, cmd2))
     return new_need_pkl
