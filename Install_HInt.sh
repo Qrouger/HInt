@@ -52,7 +52,7 @@ $CONDA_BIN create -n $ENV_NAME -y \
     kalign2 \
     hhsuite \
     hmmer \
-    mmseqs2 \
+    mmseqs2=18.8cc5c \
     git \
     libstdcxx-ng=13 \
     setuptools=81
