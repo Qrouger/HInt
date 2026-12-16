@@ -311,11 +311,6 @@ The `jean-zay` profile applies the IDRIS rules:
 - `TORCH_HOME` and `HF_HOME` are set to `$WORK/.cache/torch` and `$WORK/.cache/huggingface`: download the DeepLoc model there on a login node.
 - `--gpu_vram` is set to 80 (A100/H100) or 32 (V100). Predict tasks: 5h (`--predict_time`).
 
-Recommendations:
-- Install the conda environments in `$WORK`, not in `$HOME` (3 GB quota): `CONDA_DIR=$WORK/conda bash Install_HInt.sh` on a login node (internet access through the proxy). Run `build_data` (AlphaFold3) and `setup_databases.sh` in a prepost job: they need more memory than the login nodes allow.
-- Put the screen directory, the databases and `Path_Pickle_Feature` in `$WORK` (quota of 5 TB and 500k inodes per project, check with `idr_quota_project`). `$SCRATCH` is purged after 30 days without access and `$STORE` is not reachable from compute nodes.
-- Keep `--predict_time` at 20h or less and lower `--jobs_per_task` if the tasks reach it. Short time limits and small tasks start sooner on the GPU queues.
-
 <details>
 <summary>Initial folder structure </summary>
   
