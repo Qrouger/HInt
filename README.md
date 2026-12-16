@@ -239,8 +239,7 @@ Only the missing steps are run: `HInt-slurm submit` checks the input proteins ag
 |---|---|---|
 | fetch | `HInt-slurm submit`, on the login node | UniProt sequences (the login node has internet access) |
 | prepare | 1 job, GPU only if DeepLoc or SignalP have to run | DeepLoc, SignalP, filters, job list of the first round |
-| afdb | 1 job, only when MSAs are missing and compute nodes are offline | MSAs of the AlphaFold database |
-| msa | 1 GPU job, only when MSAs are missing | MSAs with MMseqs2-GPU (`colabfold_search`) on all proteins at once |
+| afdb | 1 job on a partition with internet access, only when MSAs are missing | MSAs downloaded from the AlphaFold database |
 | features | 1 job (local species database) or a job array | AlphaFold feature pkl files |
 | predict | job array per round, submitted once the job list of the round is known | 3D models, packed on the GPUs of each task by predicted VRAM |
 | score | 1 CPU job per round | Scoring, then submission of the next round, final results after the last round |
