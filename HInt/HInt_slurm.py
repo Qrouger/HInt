@@ -8,7 +8,7 @@ The single-node pipeline of HInt.py is split into Slurm jobs chained with depend
     fetch    (login node)   UniProt sequences, downloaded by HInt-slurm submit (the login node has internet access)
     prepare  (1 job)        sequences, DeepLoc, SignalP, filters, job list of the first round
     setup    (1 job)        Jean Zay : prepare, afdb, msa and features in one job on prepost (1 GPU, internet access)
-    afdb     (1 job)        MSAs of the AlphaFold database, only when compute nodes are offline (run on a partition with internet)
+    afdb     (1 job)        MSAs of the AlphaFold database, run whenever MSAs are missing (on a partition with internet)
     msa      (1 job, GPU)   MSAs (AlphaFold database + MMseqs2-GPU colabfold_search)
     features (job array)    AlphaFold feature pickle files (one CPU job with the local species database)
     predict  (job array)    3D models of one round, jobs are packed on the GPUs of each task by VRAM
@@ -679,6 +679,7 @@ def stage_fetch (args) :
 def stage_afdb (args) :
     """
     Download the MSAs available in the AlphaFold database on a node with internet access.
+    Run at each submission (the database server may be offline), also when the GPU nodes have internet access.
     """
     setup_logging("afdb")
     CPU = allocated_cpus()
@@ -1190,7 +1191,7 @@ def stage_submit (args) :
               "send_to_database" : args.send_to_database,
               "max_retries" : args.max_retries,
               "use_afdb" : use_afdb,
-              "afdb_stage" : use_afdb and args.offline_compute, # AlphaFold database downloaded on a node with internet access
+              "afdb_stage" : use_afdb, # the AlphaFold database is checked at each run, on a node with internet access
               "local_search_threshold" : args.local_search_threshold,
               "jax_cache_dir" : args.jax_cache_dir,
               "features_tasks" : args.features_tasks,
