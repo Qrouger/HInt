@@ -717,11 +717,8 @@ class File_proteins() :
                         if missing:
                             raise Exception(f"{sorted(missing)} are not compliant UniprotIDs")
 
-                        # 3. same bookkeeping as before
                         for protein in to_fetch:
                             sequences_SP[protein] = fetched[protein]
-                            need_DeepLoc.append(protein)
-                            need_msa.append(protein)
                     
                 if os.path.isfile(f"{Path_Pickle_Feature}/{protein}.a3m") == False : #proteins without msa
                     cmd = f"rm -rf {Path_Pickle_Feature}/*{protein}*" #remove residue files
