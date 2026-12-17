@@ -203,7 +203,7 @@ def Score_interaction (file, Informations_dict, CPU, Interaction, send_to_databa
             #Resume all score and set new possible prey
             with open(f"result_{Interaction}/predictions_with_good_interpae.csv", "r") as result_file :
                 list_reader = list(csv.DictReader(result_file))
-                if job != "" :
+                if job != "" and Interaction != "custom" :
                     nb_lines = sum(1 for _ in list_reader)
                     new_possible_prey = save_possible_prey #if only one interaction, don't change possible prey
                     if nb_lines == 0 :
