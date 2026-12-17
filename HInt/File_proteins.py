@@ -705,27 +705,23 @@ class File_proteins() :
                             del homo_score[protein][key]
 
         else : #no save dict, so check if protein have MSA or pkl
-            for protein in proteins :
-                if protein not in sequences_SP.keys() : #if protein need sequence in Uniprot
-                # 1. list proteins that need a sequence
-                    to_fetch = [p for p in proteins
-                                if p not in sequences_SP.keys()]
-                    # 2. fetch them all at once
-                    if to_fetch:
-                        fetched = self.fetch_uniprot_sequences(to_fetch)
-                        missing = set(to_fetch) - set(fetched)
-                        if missing:
-                            raise Exception(f"{sorted(missing)} are not compliant UniprotIDs")
+            to_fetch = [p for p in proteins if p not in sequences_SP.keys()]
+            if to_fetch :
+                fetched = self.fetch_uniprot_sequences(to_fetch)
+                missing = set(to_fetch) - set(fetched)
 
-                        for protein in to_fetch:
-                            sequences_SP[protein] = fetched[protein]
+                if missing :
+                    raise Exception(f"{sorted(missing)} are not compliant UniprotIDs")
+
+                for protein in to_fetch :
+                    sequences_SP[protein] = fetched[protein]
                     
+            for protein in proteins :  
                 if os.path.isfile(f"{Path_Pickle_Feature}/{protein}.a3m") == False : #proteins without msa
                     cmd = f"rm -rf {Path_Pickle_Feature}/*{protein}*" #remove residue files
                     os.system(cmd)
                 if os.path.isfile(f"{Path_Pickle_Feature}/{protein}.pkl") == False and os.path.isfile(f"{Path_Pickle_Feature}/{protein}.a3m") == True : #proteins with msa without pkl file
                     need_pkl.append(protein)
-                    
                 need_msa.append(protein) #make SignalP and DeepLoc for all proteins, too create the save dict
                 need_DeepLoc.append(protein)
         self.set_prot_SP(prot_SP)
