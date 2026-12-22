@@ -1,4 +1,6 @@
 #!/bin/bash
+#
+#   bash Install_HInt.sh [--accept-model-terms=alphafold3]
 
 set -e
 set -o pipefail
@@ -29,7 +31,7 @@ fi
 
 echo "=== Creating environment ==="
 $CONDA_BIN create -n $ENV_NAME -y \
-    -c conda-forge -c bioconda \
+    -c conda-forge -c bioconda -c nvidia/label/cuda-13.0.2 \
     python=3.12 \
     pdbfixer=1.10 \
     mafft \
@@ -39,7 +41,8 @@ $CONDA_BIN create -n $ENV_NAME -y \
     mmseqs2=18.8cc5c \
     git \
     libstdcxx-ng=13 \
-    setuptools=81
+    setuptools=81 \
+    cuda-toolkit=13.0
 
 
 echo "=== Installing HInt ==="
@@ -81,6 +84,24 @@ $CONDA_BIN run -n $ENV_NAME pip install -q nvidia-cudnn-cu12==9.26.0.51
 
 
 cd ..
+
+# Last: the AlphaFold 3 weights refuse without DeepMind's terms, which must not leave
+# the rest of HInt half-installed.
+echo "=== cf-af3 and cf-af2 ==="
+if [ ! -d "colabfold-cuda" ]; then
+   # --recursive: cpp/ is a submodule, and build.sh refuses it empty.
+   $CONDA_BIN run -n $ENV_NAME git clone --recursive https://github.com/sokrypton/colabfold-cuda
+fi
+
+$CONDA_BIN run -n $ENV_NAME bash colabfold-cuda/build.sh af3 af2
+
+$CONDA_BIN run -n $ENV_NAME bash -c 'cp --remove-destination colabfold-cuda/cf-af3 colabfold-cuda/cf-af2 "$CONDA_PREFIX/bin/"
+
+# The two checkpoints AlphaPulldown asks cf-af2 for, one per family. AlphaFold 3's
+# weights are fetched after them, since only that download can refuse.
+colabfold-cuda/cpp/featurise/fetch-weights model_1_ptm model_1_multimer_v3
+
+colabfold-cuda/cpp/featurise/fetch-weights "$@" af3
 
 echo "=== Installation completed successfully ==="
 
