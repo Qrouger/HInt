@@ -121,7 +121,9 @@ def Define_informations () :
                 Informations_dict["Max_protein_length"] = ""
                 Informations_dict["Min_protein_length"] = "0"
                 Informations_dict["Signal_peptide"] = "None"
-                
+            if informations_key == "AlphaFold" :
+                if Informations_dict[informations_key] not in ["2","3","cf-af2","cf-af3"] :
+                    raise ValueError(f"Incorrect AlphaFold version : {Informations_dict[informations_key]}, please set 2, 3, cf-af2 or cf-af3")
 
         ### Parse protein-protein interaction definitions
         # Multiple baits
@@ -407,7 +409,6 @@ def create_feature (file, Informations_dict, GPU, CPU, need_msa, need_pkl) :
     """
     Path_Database = Informations_dict["Path_Database"]
     Path_Pickle_Feature = Informations_dict["Path_Pickle_Feature"]
-    AF_version = Informations_dict["AlphaFold"]
     uniprot_prot = file.get_uniprot_prot()
     prot_no_SP = file.get_proteins_sequence_no_SP()
     prot_SP = file.get_proteins_sequence_SP()
@@ -872,7 +873,11 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
     handle = pynvml.nvmlDeviceGetHandleByIndex(0)
     mem_info = pynvml.nvmlDeviceGetMemoryInfo(handle)
     vram = (mem_info.total / 1024**2) * 0.001  # GiB
-    max_aa = int((0.0000627 + math.sqrt(0.0000627**2 - 4*0.00000332*(3.8 - vram))) / (2*0.00000332))
+    Vram_ind = 3.8
+    if "cf" in AF_version :
+       Vram_ind = 4.8
+
+    max_aa = int((0.0000627 + math.sqrt(0.0000627**2 - 4*0.00000332*(Vram_ind - vram))) / (2*0.00000332))
     pynvml.nvmlShutdown()
     
     if (Interaction_file == "PPI_int" or Interaction_file == "Compounds") and bait != "" :
@@ -908,7 +913,7 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
             int_length = length + length_prot[prey]
 
             # Check if model already exists
-            if AF_version == "3" :
+            if AF_version == "3" or AF_version == "cf-af3" :
                 path1 = glob.glob(f"./result_{Interaction_file}/{bait_file}_and_{prey}/*_model.cif")
                 path2 = glob.glob(f"./result_{Interaction_file}/{prey}_and_{bait_file}/*_model.cif")
             else : # AF_version == "2"
@@ -918,7 +923,7 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
             if len(path1) == 0 and len(path2) == 0 :
                 if int_length <= max_aa :
                     job_str = f"{bait_for_job};{prey}\n"
-                    vram_length = 3.8 + (-0.0000627) * int_length + 0.00000332 * int_length**2
+                    vram_length = Vram_ind + (-0.0000627) * int_length + 0.00000332 * int_length**2
                     job_with_vram_length.append((job_str, vram_length))
                 else :
                     OOM_int += f"{bait_for_job};{prey}\n"
@@ -931,7 +936,7 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
             int_length = length_prot[prey]
 
             # Check if model already exists
-            if AF_version == "3" :
+            if AF_version == "3" or AF_version == "cf-af3":
                 path = glob.glob(f"./result_{Interaction_file}/{prey}/*_model.cif")
             else : # AF_version == "2"
                 path = glob.glob(f"./result_{Interaction_file}/{prey}/ranked_0.pdb")
@@ -939,7 +944,7 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
             if len(path) == 0 :
                 if int_length <= max_aa :
                     job_str = f"{prey}\n"
-                    vram_length = 3.8 + (-0.0000627) * int_length + 0.00000332 * int_length**2
+                    vram_length = Vram_ind + (-0.0000627) * int_length + 0.00000332 * int_length**2
                     job_with_vram_length.append((job_str, vram_length))
                 else :
                     OOM_int += f"{prey}\n"
@@ -966,13 +971,13 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
                     if "_homo_" in int_file :
                         nbr = int_file.split("_homo_")[1].split("_")[0]
                         int_file = int_file.replace(f"_{nbr}",f"_{nbr}er")
-                    if AF_version == "3" :
+                    if AF_version == "3" or AF_version == "cf-af3" :
                         path = glob.glob(f"./result_{Interaction_file}/{int_file}/*_model.cif")
                     else : # AF_version == "2"
                         path = glob.glob(f"./result_{Interaction_file}/{int_file}/ranked_0.pdb")
                     if len(path) == 0 :
                         if int_length <= max_aa :
-                            vram_length = 3.8 + (-0.0000627) * int_length + 0.00000332 * int_length**2
+                            vram_length = Vram_ind + (-0.0000627) * int_length + 0.00000332 * int_length**2
                             job_with_vram_length.append((job_str, vram_length))
                         else :
                             OOM_int += f"{job_str}\n"
@@ -993,14 +998,14 @@ def Generate_scripts (file, Informations_dict, Interaction_file, bait) :
         nbr_oligo = Informations_dict.get("Homo-oligomer", 2)
         for prey in possible_prey :
             int_length = length_prot[prey] * int(nbr_oligo)
-            if AF_version == "3" :
+            if AF_version == "3" or AF_version == "cf-af3" :
                 path = glob.glob(f"./result_homo_int/{prey}_homo_{nbr_oligo}er/*_model.cif")
             else :
                 path = glob.glob(f"./result_homo_int/{prey}_homo_{nbr_oligo}er/ranked_0.pdb")
             if len(path) == 0 :
                 if int_length <= max_aa :
                     job_str = f"{prey}:{nbr_oligo}\n"
-                    vram_length = 3.8 + (-0.0000627) * int_length + 0.00000332 * int_length**2
+                    vram_length = Vram_ind + (-0.0000627) * int_length + 0.00000332 * int_length**2
                     job_with_vram_length.append((job_str, vram_length))
                 else :
                     OOM_int += f"{prey}:{nbr_oligo}\n"
@@ -1377,9 +1382,12 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
     env['CUDA_VISIBLE_DEVICES'] = str(gpu_id)
     env['XLA_PYTHON_CLIENT_PREALLOCATE'] = 'false'
     env['TF_FORCE_UNIFIED_MEMORY'] = 'true'
-    
+
+    if "cf" in AF_version :
+        env['ALPHAPULLDOWN_EAGER_GPU'] = '0'
     xla_flags = ['--xla_gpu_enable_triton_gemm=false']
     pre_ampere = False # V100 (compute capability 7.0): no AlphaFold3 Triton kernels (flash attention, custom fusions)
+
     if AF_version == "3" :
         try :
             pre_ampere = float(subprocess.check_output(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader", "-i", str(gpu_id)], text=True).strip()) < 8.0
@@ -1470,6 +1478,31 @@ def gpu_job_runner (gpu_id, interaction_file, vram, result_queue, Path_Database,
                 "--use_ap_style=True "
                 f"--jax_compilation_cache_dir={jax_cache_dir}"
             )
+
+        if AF_version == "cf-af3" :
+            cmd = (
+                "run_multimer_jobs.py --mode=custom "
+                f"--output_path=./result_{interaction_type} "
+                f"--data_dir={Path_Database} "
+                f"--protein_lists=log_file/{file_name} "
+                f"--monomer_objects_dir={Path_Pickle_Feature} "
+                "--fold_backend=colabfold_cuda "
+                "--model_names=af3 "
+                "--use_ap_style=True "
+            )
+
+        if AF_version == "cf-af2" :
+            cmd = (
+                "run_multimer_jobs.py --mode=custom "
+                f"--output_path=./result_{interaction_type} "
+                f"--data_dir={Path_Database} "
+                f"--protein_lists=log_file/{file_name} "
+                f"--monomer_objects_dir={Path_Pickle_Feature} "
+                "--fold_backend=colabfold_cuda "
+                "--model_names=model_1_multimer_v3 " 
+                "--use_ap_style=True "
+            )
+
             if pre_ampere :
                 cmd += " --flash_attention_implementation=xla"
 

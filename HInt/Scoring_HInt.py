@@ -203,7 +203,7 @@ def Score_interaction (file, Informations_dict, CPU, Interaction, send_to_databa
             #Resume all score and set new possible prey
             with open(f"result_{Interaction}/predictions_with_good_interpae.csv", "r") as result_file :
                 list_reader = list(csv.DictReader(result_file))
-                if job != "" and Interaction != "custom" :
+                if job != "" :
                     nb_lines = sum(1 for _ in list_reader)
                     new_possible_prey = save_possible_prey #if only one interaction, don't change possible prey
                     if nb_lines == 0 :
@@ -431,6 +431,7 @@ def run_scoring (args) :
 
     """
     interaction, seq_no_SP, prot_length, AF_version, Path_ccp4, multi_scoring = args
+
     try :
         result = HInt.get_good_inter_pae.main(interaction, 10, 2, seq_no_SP, prot_length, AF_version, Path_ccp4, multi_scoring) #normal PAE is 10
         return  result
@@ -615,9 +616,9 @@ def postprocess_interaction (args) : #maybe split first and second part of funct
     if os.path.isdir (f"./result_PPI_int/{prey}_and_{bait_file}") == True :
         outdir = f"./result_PPI_int/{prey}_and_{bait_file}"
     interface_dict = dict()
-    if AF_version == "2" :
+    if AF_version == "2" or AF_version == "cf-af2" :
         plot_Distogram(outdir)
-    if AF_version == "3" :
+    if AF_version == "3" or AF_version == "cf-af3" :
         plot_PAE(outdir, lenght_prot)
     residues_at_interface, proteins, path_int, color_res = make_table_res_int(lenght_prot, seq_prot, outdir, baits, prey, AF_version, region)
     if residues_at_interface is not None :
@@ -805,7 +806,7 @@ def make_table_res_int (length_prot, seq_prot, path_int, baits, prey, AF_version
     for prot in proteins :
         color_res[prot] = set()
 
-    if AF_version == "2" :
+    if AF_version == "2" or AF_version == "cf-af2" : #if AF2, use distogram and PAE
         ranking_results = json.load(open(os.path.join(f'{path_int}/ranking_debug.json')))
         best_model = ranking_results["order"][0]
         if os.path.isfile(f'{path_int}/result_{best_model}.pkl.gz') :
@@ -858,10 +859,10 @@ def make_table_res_int (length_prot, seq_prot, path_int, baits, prey, AF_version
             del pae_mtx
             gc.collect()
 
-    if AF_version == "3" or dist_k == False : #if no distogram, use only PAE and distance from pdb
+    if AF_version == "3" or AF_version == "cf-af3" or dist_k == False : #if no distogram, use only PAE and distance from pdb
         files = [f for f in os.listdir(path_int) if f.endswith("_confidences.json")]
 
-        if len(files) == 2 :#if two file end with _confidences.json, take the shorter
+        if len(files) >= 2 :#if two file or more end with _confidences.json, take the shorter
             conf_file =  min(files, key=len)
         else :
             conf_file = 'ranked_0_confidences.json'

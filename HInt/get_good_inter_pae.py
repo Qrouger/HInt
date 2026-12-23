@@ -268,7 +268,7 @@ def main(job, cutoff, surface_thres, seq_no_SP, prot_length, AF_version, ccp4_se
             length.append(prot_length[prot])
 
     ### AlphaFold3 ###
-    if AF_version == "3" :
+    if AF_version == "3" or AF_version == "cf-af3" :
         cif_files = list(Path(result_subdir).glob("*model.cif"))
         pdb = "ranked_0.pdb"
         if os.path.isfile(os.path.join(result_subdir,f'{interaction}_ranked_0.pdb')) == False  : #create ranked_0.pdb for AF3 
